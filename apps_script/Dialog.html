@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+body { font:14px/1.5 "Leelawadee UI","Noto Sans Thai",Tahoma,sans-serif; color:#1d2a22; margin:4px 8px; }
+label { cursor:pointer; } input, select, button { font:inherit; }
+.dates { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.dates input, select { width:100%; box-sizing:border-box; padding:6px; border:1px solid #b9c4bc; border-radius:4px; }
+#fields { max-height:210px; overflow:auto; border:1px solid #d5dcd6; border-radius:4px; padding:4px 8px; margin:4px 0 10px; }
+#fields label { display:flex; gap:8px; align-items:center; } #fields span { flex:1; } small { color:#5b6a60; }
+.warn { background:#fff4d6; color:#6b4a00; padding:8px; border-radius:4px; margin:10px 0; }
+button { width:100%; padding:9px; margin-top:12px; border:0; border-radius:4px; background:#1f6b45; color:#fff; font-weight:600; cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+#msg { white-space:pre-wrap; margin-top:10px; } #msg.bad { color:#a32a1c; } [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<form id="form">
+  <div class="dates"><label>วันเริ่ม<input type="date" id="start" required></label><label>วันสุดท้าย<input type="date" id="end" required></label></div>
+  <p style="margin:10px 0 0">แปลง <small id="latest"></small></p>
+  <div id="fields">กำลังโหลดรายชื่อแปลง</div>
+  <label>เติมค่าที่ไม่มี (interpolation)<select id="fill"><option value="">ไม่เติม</option><option value="gaps">เติมเฉพาะวันที่เป็น -999 หรือว่าง</option><option value="daily">เติมเป็นรายวัน</option></select></label>
+  <div class="warn" id="limited" hidden><span id="count"></span> แปลงตั้งวันปลูกหรือวันเก็บเกี่ยวไว้แคบกว่าช่วงนี้ จะได้ข้อมูลไม่ครบ<br>
+    <label><input type="checkbox" id="expand"> แก้วันที่ใน IrriSAT ชั่วคราว แล้วคืนค่าเดิม</label></div>
+  <button id="go" disabled>ดึงข้อมูล (เขียนทับแท็บ IrriSAT Kc)</button>
+  <div id="msg" role="status"></div>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+let options = null;
+const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; };
+const names = () => [...document.querySelectorAll('#fields input:checked')].map(i => i.value);
+function check() {
+  if (!options) return;
+  const last = $('end').value < options.latest ? $('end').value : options.latest, picked = names();
+  // ภาพห่างกัน 8 วัน วันปลูกที่อยู่ในสัปดาห์แรกของช่วงอาจไม่กระทบ ฝั่งเซิร์ฟเวอร์ตรวจละเอียดอีกครั้ง
+  const n = options.fields.filter(f => picked.includes(f.name) && ((f.plant && f.plant > $('start').value) || (f.harvest && f.harvest <= last))).length;
+  $('limited').hidden = !n; $('count').textContent = n;
+  $('go').disabled = !picked.length;
+}
+const now = new Date(), pad = n => String(n).padStart(2, '0');
+$('end').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+$('start').value = `${now.getFullYear()}-01-01`;
+$('form').onchange = check;
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if ($('start').value > $('end').value) return say('วันเริ่มต้องไม่หลังวันสุดท้าย', true);
+  $('go').disabled = true; say('กำลังดึง อย่าเพิ่งปิดหน้าต่างนี้');
+  google.script.run
+    .withSuccessHandler(text => { say(text); $('go').disabled = false; })
+    .withFailureHandler(err => { say(err.message, true); $('go').disabled = false; })
+    .pullKc({ start: $('start').value, end: $('end').value, names: names(), fill: $('fill').value, expand: !$('limited').hidden && $('expand').checked });
+};
+google.script.run
+  .withSuccessHandler(o => {
+    options = o; $('latest').textContent = `(ภาพล่าสุด ${o.latest})`;
+    $('fields').replaceChildren(...o.fields.map(f => {
+      const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), m = document.createElement('small');
+      i.type = 'checkbox'; i.value = f.name; i.checked = f.selected; s.textContent = f.name; m.textContent = f.plant && `ปลูก ${f.plant}`;
+      l.append(i, s, m); return l;
+    }));
+    check();
+  })
+  .withFailureHandler(err => { $('fields').textContent = 'โหลดไม่สำเร็จ'; say(err.message, true); })
+  .getOptions();
+</script>
+</body>
+</html>

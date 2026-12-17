@@ -1,0 +1,5 @@
+irrisat_config.json
+irrisat_restore.json
+irrisat_restore.tmp
+*.csv
+__pycache__/

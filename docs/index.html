@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ดึง Kc จาก IrriSAT</title>
+<style>
+:root { --bg:#f4f6f3; --panel:#fff; --ink:#1d2a22; --soft:#5b6a60; --line:#d5dcd6; --main:#1f6b45; --on-main:#fff;
+  --warn-bg:#fff4d6; --warn-ink:#6b4a00; --bad-bg:#fde7e4; --bad:#a32a1c; color-scheme:light; }
+@media (prefers-color-scheme:dark) { :root { --bg:#131a16; --panel:#1b241f; --ink:#e4ebe6; --soft:#9dada3; --line:#33413a;
+  --main:#6cc596; --on-main:#0d1a13; --warn-bg:#3a2f12; --warn-ink:#f1d48a; --bad-bg:#3d1d19; --bad:#f3a69b; color-scheme:dark; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 "Leelawadee UI","Noto Sans Thai",Tahoma,sans-serif; }
+header { padding:20px 24px 12px; }
+h1 { font-size:24px; margin:0; } h2 { font-size:17px; margin:0 0 10px; }
+header p { margin:2px 0 0; color:var(--soft); }
+main { display:grid; grid-template-columns:330px minmax(0,1fr); gap:16px; padding:8px 24px 32px; align-items:start; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; }
+.panel + .panel { margin-top:16px; }
+.dates { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.dates label { font-size:14px; color:var(--soft); }
+input[type=date] { width:100%; padding:8px; font:inherit; font-size:15px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+button { font:inherit; font-size:15px; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--main); }
+button:disabled { opacity:.5; cursor:default; }
+button.primary { width:100%; padding:11px; margin-top:14px; background:var(--main); border-color:var(--main); color:var(--on-main); font-weight:600; }
+button.small { padding:3px 10px; font-size:14px; }
+:focus-visible { outline:2px solid var(--main); outline-offset:2px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.presets { margin-top:10px; }
+.head { justify-content:space-between; margin-bottom:8px; } .head h2 { margin:0; }
+input[type=checkbox] { accent-color:var(--main); width:17px; height:17px; flex:none; margin:0; }
+#fields { max-height:max(180px,calc(100vh - 590px)); overflow:auto; padding-right:6px; }
+#fields label { display:flex; gap:9px; align-items:center; padding:5px 0; border-top:1px solid var(--line); cursor:pointer; }
+#fields .name { flex:1; overflow-wrap:anywhere; }
+#fields small { color:var(--soft); white-space:nowrap; }
+.note { border-radius:6px; padding:10px 12px; font-size:15px; background:var(--warn-bg); color:var(--warn-ink); margin-top:12px; }
+.note.bad { background:var(--bad-bg); color:var(--bad); white-space:pre-wrap; }
+.note label { display:flex; gap:9px; align-items:flex-start; margin-top:8px; cursor:pointer; } .note input { margin-top:4px; }
+#banner { margin:0 24px 8px; }
+progress { width:100%; height:8px; accent-color:var(--main); margin:8px 0; }
+#status { color:var(--soft); min-height:1.5em; }
+.scroll { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:6px; margin-top:12px; }
+table { border-collapse:separate; border-spacing:0; font-size:14px; font-variant-numeric:tabular-nums; width:100%; }
+th,td { padding:6px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+thead th { position:sticky; top:0; background:var(--bg); z-index:1; }
+th:first-child { position:sticky; left:0; background:var(--bg); text-align:left; } thead th:first-child { z-index:2; }
+td.nodata { background:var(--bad-bg); color:var(--bad); } td.empty { color:var(--soft); } td.filled { color:var(--main); font-style:italic; }
+select { font:inherit; font-size:15px; padding:7px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+.fill { display:block; margin-top:8px; }
+.legend { font-size:14px; color:var(--soft); margin:8px 0 0; }
+@media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); padding:8px 14px 24px; } header { padding:16px 14px 8px; } #banner { margin:0 14px 8px; } }
+</style>
+</head>
+<body>
+<header><h1>ดึง Kc จาก IrriSAT</h1><p>Kc (Average) รายแปลง ทุก 8 วัน <span id="latest"></span></p></header>
+<div id="banner" class="note bad" hidden>รอบก่อนหยุดกลางคัน วันปลูกหรือวันเก็บเกี่ยวบางแปลงยังไม่ได้คืนค่าเดิม
+  <button class="small" id="restore">คืนค่าเดิม</button></div>
+<main>
+  <form id="form">
+    <section class="panel"><h2>ช่วงวันที่</h2>
+      <div class="dates"><label>วันเริ่ม<input type="date" id="start" required></label><label>วันสุดท้าย<input type="date" id="end" required></label></div>
+      <div class="row presets"><button type="button" class="small" data-days="90">90 วันล่าสุด</button><button type="button" class="small" data-days="year">ปีนี้</button></div>
+    </section>
+    <section class="panel">
+      <div class="row head"><h2>แปลง <span id="count"></span></h2><button type="button" class="small" id="all">เลือกทั้งหมด</button></div>
+      <div id="fields">กำลังโหลดรายชื่อแปลง</div>
+      <div id="limited" class="note" hidden><span id="limitedText"></span>
+        <label><input type="checkbox" id="expand"><span>แก้วันปลูก/วันเก็บเกี่ยวใน IrriSAT ชั่วคราวเพื่อให้ได้ครบ แล้วคืนค่าเดิม</span></label></div>
+      <button class="primary" id="go" disabled>ดึงข้อมูล</button>
+    </section>
+  </form>
+  <section class="panel">
+    <div class="row head"><h2>ผลลัพธ์</h2><div class="row">
+      <button id="cancel" hidden>หยุด</button><button id="copy" disabled>คัดลอกไปวางใน Sheets</button><button id="csv" disabled>ดาวน์โหลด CSV</button></div></div>
+    <div id="status" role="status">เลือกช่วงวันที่และแปลง แล้วกด "ดึงข้อมูล"</div>
+    <label class="fill">เติมค่าที่ไม่มี (interpolation)
+      <select id="fill"><option value="">ไม่เติม</option><option value="gaps">เติมเฉพาะวันที่เป็น -999 หรือว่าง</option><option value="daily">เติมเป็นรายวัน</option></select></label>
+    <progress id="bar" hidden></progress>
+    <div id="error" class="note bad" role="alert" hidden></div>
+    <div class="scroll" id="wrap" hidden><table id="table"></table></div>
+    <p class="legend" id="legend" hidden>-999 = ไม่มีข้อมูลหรือค่าติดลบ ต้องตัดออกก่อนคำนวณ ส่วน "–" = IrriSAT ไม่ส่งข้อมูลวันนั้น (ในไฟล์เป็นช่องว่าง) <span id="fillNote">ตัวเอียงสีเขียว = ค่าประมาณเชิงเส้นระหว่างค่าจริงก่อนและหลัง ช่วงหัวท้ายที่ไม่มีค่าจริงประกบจะไม่เติม</span></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const iso = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+let job = null, planSeq = 0, planTimer, shownRange = null;
+
+// บน GitHub Pages ไม่มีเซิร์ฟเวอร์: อ่านข้อมูลที่ดึงไว้แล้วจาก data.json แทน
+const STATIC = !['localhost', '127.0.0.1'].includes(location.hostname);
+let saved = null, savedJob = { running: false, fields: [], days: [], error: null };
+async function callStatic(path, q) {
+  if (!saved) {
+    const r = await fetch('data.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('โหลด data.json ไม่สำเร็จ');
+    saved = await r.json();
+  }
+  if (path === '/api/overview') return { latest: saved.days.at(-1), pending_restore: false, fields: Object.keys(saved.fields).map(name => ({ name, selected: true })) };
+  if (path === '/api/status') return savedJob;
+  const days = saved.days.filter(d => q.start <= d && d <= q.end);
+  if (!days.length) throw new Error(`ไม่มีข้อมูลในช่วงนี้ (มี ${saved.days[0]} ถึง ${saved.days.at(-1)})`);
+  if (path === '/api/start') savedJob = { running: false, error: null, days, fields: q.fields.map(name => ({ name, state: 'done', values: saved.fields[name] })) };
+  return { limited: [] };
+}
+async function call(path, body) {
+  if (STATIC) return callStatic(path, body);
+  let r;
+  try { r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); }
+  catch { throw new Error('ติดต่อโปรแกรมในเครื่องไม่ได้ ตรวจว่า irrisat_web.py ยังเปิดอยู่'); }
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+const showError = m => { $('error').textContent = m || ''; $('error').hidden = !m; };
+const picked = () => [...document.querySelectorAll('#fields input:checked')].map(i => i.value);
+const request = () => ({ start: $('start').value, end: $('end').value, fields: picked(), expand: !$('limited').hidden && $('expand').checked });
+
+function changed() {
+  const boxes = document.querySelectorAll('#fields input'), n = picked().length;
+  $('count').textContent = boxes.length ? `(${n}/${boxes.length})` : '';
+  $('all').textContent = n === boxes.length && n ? 'ไม่เลือกเลย' : 'เลือกทั้งหมด';
+  clearTimeout(planTimer); $('go').disabled = true;
+  const seq = ++planSeq;
+  planTimer = setTimeout(async () => {
+    const q = request(); if (!q.start || !q.end || !q.fields.length) { $('limited').hidden = true; return; }
+    try {
+      const p = await call('/api/plan', q); if (seq !== planSeq) return;
+      $('limited').hidden = !p.limited.length;
+      $('limitedText').textContent = `${p.limited.length} แปลงจะได้ข้อมูลไม่ครบ เพราะช่วงที่เลือกกว้างกว่าวันปลูกถึงวันเก็บเกี่ยวที่ตั้งไว้`;
+      $('limited').title = p.limited.join(', ');
+      showError(''); $('go').disabled = !!job?.running;
+    } catch (e) { if (seq === planSeq) { $('limited').hidden = true; showError(e.message); } }
+  }, 350);
+}
+const DAY = 86400000;
+// คืน {วันที่: [ค่า, เป็นค่าประมาณหรือไม่]}
+function series(values, mode) {
+  const real = job.days.filter(d => values[d] >= 0), out = {};
+  for (const d of job.days) out[d] = [values[d] ?? '', false];
+  if (mode) real.slice(1).forEach((b, i) => {
+    const a = real[i], from = Date.parse(a), span = Date.parse(b) - from;
+    for (let t = from + DAY; t < from + span; t += DAY) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (mode === 'daily' || d in out) out[d] = [+(values[a] + (values[b] - values[a]) * (t - from) / span).toFixed(4), true];
+    }
+  });
+  return out;
+}
+function matrix() {
+  const done = job.fields.filter(f => f.state === 'done'), mode = $('fill').value, cols = done.map(f => series(f.values, mode));
+  const days = [...new Set([...job.days, ...cols.flatMap(Object.keys)])].sort();
+  return [['วันที่', ...done.map(f => f.name)], ...days.map(d => [d, ...cols.map(c => c[d] ?? ['', false])])];
+}
+const plain = () => matrix().map((r, i) => i ? [r[0], ...r.slice(1).map(v => v[0])] : r);
+function render() {
+  const n = job.fields.length, done = job.fields.filter(f => f.state === 'done'), failed = job.fields.filter(f => f.state === 'failed');
+  const ended = job.fields.filter(f => f.state !== 'running').length;
+  $('bar').hidden = !job.running; $('bar').max = n || 1; $('bar').value = ended;
+  $('cancel').hidden = !job.running; $('cancel').disabled = job.cancel;
+  if (job.running) $('status').textContent = job.cancel ? 'กำลังหยุด รอแปลงที่ค้างอยู่ให้เสร็จ' : `กำลังดึงพร้อมกันหลายแปลง เสร็จแล้ว ${ended}/${n}`;
+  else if (n) $('status').textContent = `ได้ ${done.length} จาก ${n} แปลง, ${job.days.length} วันที่`;
+  const msg = [job.error, ...failed.map(f => `${f.name}: ${f.error || 'ดึงไม่สำเร็จ'}`)].filter(Boolean).join('\n');
+  if (n) showError(msg);
+  const ready = !job.running && done.length > 0; $('csv').disabled = $('copy').disabled = !ready;
+  $('wrap').hidden = $('legend').hidden = !done.length; $('fillNote').hidden = !$('fill').value;
+  if (!done.length) return;
+  const [head, ...rows] = matrix(), table = el('table'); table.id = 'table';
+  const tr = table.createTHead().insertRow(); head.forEach(h => { const th = el('th', h); th.scope = 'col'; tr.append(th); });
+  const body = table.createTBody();
+  for (const [d, ...vals] of rows) { const r = body.insertRow(); const th = el('th', d); th.scope = 'row'; r.append(th);
+    vals.forEach(([v, filled]) => r.append(v === '' ? el('td', '–', 'empty') : v === -999 ? el('td', '-999', 'nodata') : el('td', v.toFixed(4), filled ? 'filled' : ''))); }
+  $('table').replaceWith(table);
+}
+async function poll() {
+  try { job = await call('/api/status'); render(); if (job.running) return setTimeout(poll, 1000); changed();
+    const o = await call('/api/overview'); $('banner').hidden = !o.pending_restore; }
+  catch (e) { showError(e.message); if (job?.running) setTimeout(poll, 4000); }
+}
+async function load() {
+  try {
+    const o = await call('/api/overview');
+    $('latest').textContent = `· ภาพล่าสุด ${o.latest}` + (STATIC ? ` · อัปเดตเมื่อ ${saved.updated}` : ''); $('banner').hidden = !o.pending_restore;
+    $('fields').replaceChildren(...o.fields.map(f => { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.value = f.name; i.checked = f.selected;
+      l.append(i, el('span', f.name, 'name'), el('small', f.plant ? `ปลูก ${f.plant}` : '')); return l; }));
+    changed(); poll();
+  } catch (e) { $('fields').textContent = 'โหลดรายชื่อแปลงไม่สำเร็จ'; showError(e.message); }
+}
+function preset(v) { const t = new Date(); $('end').value = iso(t);
+  $('start').value = v === 'year' ? `${t.getFullYear()}-01-01` : iso(new Date(t.getFullYear(), t.getMonth(), t.getDate() - +v)); }
+document.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { preset(b.dataset.days); changed(); });
+$('fields').onchange = $('start').onchange = $('end').onchange = changed;
+$('all').onclick = () => { const b = [...document.querySelectorAll('#fields input')], on = !b.every(i => i.checked); b.forEach(i => i.checked = on); changed(); };
+$('form').onsubmit = async e => { e.preventDefault(); const q = request(); $('go').disabled = true; showError('');
+  try { await call('/api/start', q); shownRange = `${q.start}_${q.end}`; poll(); } catch (x) { showError(x.message); $('go').disabled = false; } };
+$('fill').onchange = () => job && render();
+$('cancel').onclick = () => call('/api/cancel', {}).catch(e => showError(e.message));
+$('restore').onclick = async () => { $('restore').disabled = true; try { await call('/api/restore', {}); await load(); } catch (e) { showError(e.message); } $('restore').disabled = false; };
+$('csv').onclick = () => { const q = v => /[",\n]/.test(v) ? `"${String(v).replaceAll('"', '""')}"` : v;
+  const a = el('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + plain().map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = `kc_${shownRange || job.days[0] + '_' + job.days.at(-1)}${$('fill').value && '_interp_' + $('fill').value}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(plain().map(r => r.join('\t')).join('\n')); $('copy').textContent = 'คัดลอกแล้ว'; }
+  catch { showError('เบราว์เซอร์ไม่อนุญาตให้คัดลอก ใช้ดาวน์โหลด CSV แทน'); } setTimeout(() => $('copy').textContent = 'คัดลอกไปวางใน Sheets', 1800); };
+if (STATIC) { $('go').textContent = 'แสดงข้อมูล'; $('status').textContent = 'เลือกช่วงวันที่และแปลง แล้วกด "แสดงข้อมูล"'; }
+preset('90'); load();
+</script>
+</body>
+</html>
