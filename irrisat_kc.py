@@ -178,7 +178,7 @@ def merge_json(path, names, result, wanted):
         data["fields"][name] = dict(sorted(values.items()))
     data["days"] = sorted({*data["days"], *(d.isoformat() for d in wanted)})
     data["updated"] = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
